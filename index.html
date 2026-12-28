@@ -21,6 +21,11 @@ dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radiu
 .map article{background:var(--p);border:1px solid var(--l);border-top:6px solid #777;border-radius:6px;padding:10px;min-width:0;break-inside:avoid;overflow-wrap:anywhere}.map h3{margin:0 0 6px;cursor:pointer}.map h3 small{font-weight:400}
 .node{border-left:2px solid var(--l);padding-left:10px;margin-top:8px}.nh{cursor:pointer}.trunk{color:#c46f00}.map table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}.map td,.map th{border-bottom:1px solid var(--l);padding:3px 4px;text-align:left;vertical-align:top}.map tr[data-id]{cursor:pointer}
 *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.chain{display:flex;flex-wrap:wrap;align-items:center;row-gap:6px;padding:6px 0;border-bottom:1px solid var(--l);break-inside:avoid}.chain i{width:18px;height:3px;background:#8a979d}
+.chip{display:inline-block;min-width:96px;padding:3px 8px;border-radius:5px;border:2px solid #4a626d;cursor:pointer;line-height:1.3}.chip small{display:block;opacity:.7;font-size:10px}.chip.end{border-radius:16px}.chip.sock{border-color:#2f9e44}.chip.patch{border-color:#9c36b5}.chip.switch{border-color:#1971c2}.chip.router{border-color:#e8590c}.chip.none{border:2px dashed #c92a2a;color:#c92a2a;cursor:default}
+.vert .chain{flex-direction:column;align-items:stretch}.vert .chain i{width:3px;height:12px;margin:0 auto}
+.racks{display:flex;flex-wrap:wrap;gap:16px;padding:0 12px 12px;align-items:flex-start}.cab{background:#23292e;color:#eee;border:6px solid #596269;border-radius:6px;padding:8px;width:min(660px,100%)}.cab button,.cab select{color:#eee;background:#343c43;border-color:#596269}.cab .ttl{width:100%;font-weight:700;color:#fff}.cab .dev{border:0;border-left:6px solid #777;background:#2d343a;padding:6px;margin:8px 0}.dev.patch{border-color:#9c36b5!important}.dev.switch{border-color:#1971c2!important}.dev.router{border-color:#e8590c!important}.cab .dn{border:0;background:none;padding:0 0 4px}
+.cab .ports{grid-template-columns:repeat(12,minmax(0,1fr))}.cab .port{display:block;min-width:0;padding:2px 0;line-height:1.2}.port span{display:block;font-size:9px;height:11px;overflow:hidden;white-space:nowrap}.cab .port.sk,.key.sk{background:#2b8a3e}.cab .port.cd,.key.cd{background:#1864ab}.cab .port.bad{background:#c92a2a}.cab .port.tr,.key.tr{border-bottom:4px solid #f08c00}.cab .port.hot{outline:3px solid #ffd43b}.key{display:inline-block;width:12px;height:12px;margin-left:10px;margin-right:3px}
 #print{display:none}@media print{body{display:block;height:auto;background:#fff;color:#000;--t:#000;--p:#fff;--l:#999}body>:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print svg{width:100%;height:auto;max-height:180mm}table{border-collapse:collapse;width:100%;font-size:11px}td,th{border:1px solid #999;padding:3px;text-align:left}@page{size:A4 landscape;margin:10mm}}
 </style></head><body>
 <header>
@@ -43,9 +48,9 @@ dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radiu
 <script>
 const $=s=>document.querySelector(s),FILE='data/network.json',COL=['#e8590c','#1971c2','#2f9e44','#9c36b5','#c2255c','#846358'];
 const floor=(name,id)=>({id,name,plan:null,w:1600,h:1000,scale:0});
-const blank=()=>({floors:[floor('1 поверх','f1')],racks:[],sockets:[]});
+const blank=()=>({floors:[floor('1 поверх','f1')],racks:[],sockets:[],links:[]});
 const TYPES={router:['Роутер',5],switch:['Комутатор',24],patch:['Патч-панель',24],ups:['ДБЖ',0],other:['Інше',0]};
-let D=blank(),imgs={},cur='f1',pd=new Set(),tab='plan',q='',showS=true,sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,dirty=false,timer,busy=false,rev=0,drag=null;
+let D=blank(),imgs={},cur='f1',pd=new Set(),tab='plan',q='',psel=null,sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,dirty=false,timer,busy=false,rev=0,drag=null;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 let C=store('eth_cfg')||{repo:'',token:''};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -66,6 +71,8 @@ function mig(d,img){const pics={...img&&typeof img==='object'?img:{}};
  for(const r of d.racks){r.items||=[];for(const i of r.items){i.ports=Math.min(96,Math.max(0,parseInt(i.ports)||0));if(!TYPES[i.type])i.type='other'}}
  for(const o of[...d.floors,...d.racks,...d.sockets,...d.racks.flatMap(r=>r.items)])for(const k of['id','floor','rack','up','pp','sw','link','g'])if(o[k]&&!/^\w+$/.test(o[k]))throw new Error('пошкоджені дані');
  for(const o of[...d.racks,...d.sockets])for(const p of[o,...o.route||[]]){p.x=+p.x||0;p.y=+p.y||0}
+ d.links=(d.links||[]).filter(l=>l.length===2&&l.every(e=>/^\w+$/.test(e[0])&&Number.isInteger(e[1])));
+ for(const r of d.racks)for(const i of r.items)if(i.up){d.links.push([[i.up,0],[i.id,0]]);delete i.up}
  d.icons||={};for(const[k,v]of Object.entries(d.icons))if(!/^\w+$/.test(k)||!/^data:image\/svg\+xml;base64,[A-Za-z0-9+\/=]+$/.test(v.src))delete d.icons[k];
  for(const o of[...d.racks,...d.sockets]){if(o.color&&!/^#[0-9a-f]{6}$/i.test(o.color))delete o.color;if(o.size)o.size=Math.min(4,Math.max(.4,+o.size||1));if(o.icon&&!d.icons[o.icon])delete o.icon}
  for(const f of d.floors){f.w=+f.w||1600;f.h=+f.h||1000;f.scale=+f.scale||0}
@@ -76,13 +83,16 @@ function trunk(i,id){for(const x of D.racks.flatMap(r=>r.items))if(x===i||x.id==
 function draft(){try{localStorage.setItem('eth_draft',JSON.stringify({D,imgs,sha,dirty,pd:[...pd],repo:C.repo}))}catch(e){say('Чернетка не вміщується в браузер, зробіть «Зберегти»')}}
 const mates=o=>o.g?D.sockets.filter(s=>s.g===o.g):[o];
 const base=n=>String(n).replace(/\.\d+$/,'');
-function share(o){for(const s of mates(o))if(s!==o)for(const k of['x','y','floor','rack','route','room','pp','sw','extra','icon','size','color'])o[k]===undefined?delete s[k]:s[k]=k==='route'?o[k].map(p=>({...p})):o[k]}
+function share(o){for(const s of mates(o))if(s!==o)for(const k of['x','y','floor','rack','route','room','extra','icon','size','color'])o[k]===undefined?delete s[k]:s[k]=k==='route'?o[k].map(p=>({...p})):o[k]}
 function resize(o,n){n=Math.min(24,Math.max(1,parseInt(n)||1));const l=mates(o);
  if(n<l.length){if(!confirm('Прибрати зайві порти з кінця групи?'))return;const gone=l.slice(n);D.sockets=D.sockets.filter(s=>!gone.includes(s));if(gone.includes(o))sel=l[0].id;return}
  if(n===l.length)return;const name=base(l[0].name);if(!o.g){o.g=uid();o.name=name+'.1'}
  for(let i=l.length;i<n;i++){const last=mates(o).at(-1),p=+last.port+1,free=last.port&&p&&!D.sockets.some(s=>s.pp===o.pp&&+s.port===p);
   let k=i+1;while(D.sockets.some(s=>s.name===name+'.'+k))k++;D.sockets.push({...o,id:uid(),name:name+'.'+k,port:free?String(p):'',swp:'',device:'',vlan:'',note:'',...o.route&&{route:o.route.map(q=>({...q}))}})}}
-function change(){const cs=D.sockets.find(s=>s.id===sel);if(cs)share(cs);dirty=true;rev++;draft();say('Є незбережені зміни');clearTimeout(timer);if(C.token)timer=setTimeout(save,4000)}
+function norm(){for(const k of D.sockets){const n=+k.port;
+ if(k.sw&&+k.swp){D.links=D.links.filter(l=>!l.some(e=>e[0]===k.sw&&e[1]===+k.swp||e[0]===k.pp&&e[1]===n))}
+ else if(k.pp&&n){const l=D.links.find(l=>l.some(e=>e[0]===k.pp&&e[1]===n));if(l){const e=l.find(e=>e[0]!==k.pp||e[1]!==n);if(item(e[0])?.type!=='patch'){k.sw=e[0];k.swp=String(e[1]);D.links=D.links.filter(x=>x!==l)}}}}}
+function change(){norm();const cs=D.sockets.find(s=>s.id===sel);if(cs)share(cs);dirty=true;rev++;draft();say('Є незбережені зміни');clearTimeout(timer);if(C.token)timer=setTimeout(save,4000)}
 function length(s){const r=find(s.rack),f=D.floors.find(f=>f.id===s.floor);if(!f?.scale||!s.route||!r)return'';const p=[s,...s.route,...r.floor===s.floor?[r]:[]];let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);return(n*f.scale+(parseFloat(s.extra)||0)).toFixed(1)+' м'}
 
 function plan(f,z){
@@ -106,39 +116,69 @@ function overview(){const lv=[],seen=new Set(),pos={};
  for(const r of D.racks){const p=pos[r.id],u=pos[r.up];if(u)lines+=`<path d="M${u.x} ${u.y+56}C${u.x} ${p.y-20} ${p.x} ${u.y+80} ${p.x} ${p.y}" fill="none" stroke="#888" stroke-width="3"/>`;
   for(const i of r.items){const o=i.link&&D.racks.find(x=>x.items.some(y=>y.id===i.link));if(o&&r.id<o.id){const q=pos[o.id],y=Math.max(p.y,q.y)+92;lines+=`<path d="M${p.x+30} ${p.y+56}Q${(p.x+q.x)/2+30} ${y} ${q.x-30} ${q.y+56}" fill="none" stroke="#e8890c" stroke-width="3" stroke-dasharray="8 5"/>`}}
   boxes+=`<g data-id="${r.id}" style="cursor:pointer"><rect x="${p.x-100}" y="${p.y}" width="200" height="56" rx="6" fill="${color(r.id)}"/><g fill="#fff" text-anchor="middle"><text x="${p.x}" y="${p.y+23}" font-size="16" font-weight="700">${esc(r.name.slice(0,22))}</text><text x="${p.x}" y="${p.y+43}" font-size="12">${esc((D.floors.find(f=>f.id===r.floor)?.name||'').slice(0,14))}, розеток: ${D.sockets.filter(s=>s.rack===r.id).length}</text></g></g>`}
- const H=rows.length*120+10;return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin:0 auto">${lines}${boxes}</svg>`}
+ const H=rows.length*120+10;for(const l of D.links){const[a,b]=l.map(e=>rackOf(e[0]));if(a&&b&&a!==b&&a.up!==b.id&&b.up!==a.id)lines+=`<path d="M${pos[a.id].x} ${pos[a.id].y+28}L${pos[b.id].x} ${pos[b.id].y+28}" stroke="#888" stroke-width="3"/>`}
+ return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin:0 auto">${lines}${boxes}</svg>`}
 
-function table(list){list=[...list].sort((a,b)=>String(a.swp||a.port||'').localeCompare(String(b.swp||b.port||''),'uk',{numeric:true}));
- return list.length?`<table><tr><th>Порт комут.<th>Патч-порт<th>Розетка<th>Кімната, пристрій<th>VLAN / IP</tr>${list.map(s=>`<tr data-id="${s.id}"><td>${esc(s.swp||'–')}<td>${esc(s.pp?(item(s.pp)?.name||'')+' : '+(s.port||'?'):s.port||'–')}<td><b>${esc(s.name)}</b><td>${esc([s.room,s.device].filter(Boolean).join(', '))}<td>${esc(s.vlan)}</tr>`).join('')}</table>`:''}
+const rackOf=id=>D.racks.find(r=>r.items.some(i=>i.id===id));
+const pname=(id,n)=>{const i=item(id);return i?i.name+', порт '+(n||'?'):''};
+// що увімкнено в порт обладнання спереду
+function front(id,n){if(!n)return null;const l=D.links.find(l=>l.some(e=>e[0]===id&&e[1]===n));if(l){const e=l.find(e=>e[0]!==id||e[1]!==n);return{i:e[0],n:e[1]}}
+ let k=D.sockets.find(s=>s.sw===id&&+s.swp===n);if(k)return k.pp&&+k.port?{i:k.pp,n:+k.port}:{s:k};k=D.sockets.find(s=>s.pp===id&&+s.port===n&&s.sw&&+s.swp);return k?{i:k.sw,n:+k.swp}:null}
+function unplug(id,n){D.links=D.links.filter(l=>!l.some(e=>e[0]===id&&e[1]===n));for(const k of D.sockets)if(k.sw===id&&+k.swp===n||k.pp===id&&+k.port===n&&k.sw){delete k.sw;delete k.swp}}
+function plug(id,n,v){unplug(id,n);if(!v)return;const[t,m]=v.split(':');if(t==='s'){const k=find(m);k.sw=id;k.swp=String(n);k.rack=rackOf(id).id;delete k.pp;delete k.port;return}
+ unplug(t,+m);const ends=[[id,n],[t,+m]],p=ends.find(e=>item(e[0]).type==='patch'),o=ends.find(e=>e!==p),k=p&&D.sockets.find(s=>s.pp===p[0]&&+s.port===p[1]);
+ if(k&&item(o[0]).type!=='patch'){k.sw=o[0];k.swp=String(o[1])}else D.links.push(ends)}
+const chip=(c,top,sub,attr='')=>`<span class="chip ${c}" ${attr}><small>${esc(top)}</small>${esc(sub)}</span>`;
+const pchip=(id,n)=>{const i=item(id);return chip(i.type,i.name,'порт '+(n||'?'),`data-port="${id}:${n}"`)};
+const none=t=>chip('none','Не підключено',t);
+// далі від комутатора до роутера по патч-кордах
+function uplink(id){const queue=[[id,[]]],seen=new Set([id]);while(queue.length){const[c,path]=queue.shift();if(item(c).type==='router')return path;
+ for(const l of D.links)for(const[a,b]of[l,[...l].reverse()])if(a[0]===c&&!seen.has(b[0])&&item(b[0])){seen.add(b[0]);queue.push([b[0],[...path,[a,b]]])}}return null}
+function chain(k){const h=[chip('end','Пристрій',k.device||'не вказано',`data-id="${k.id}"`),chip('sock','Розетка',k.name+(k.room?', '+k.room:''),`data-id="${k.id}"`)];let sw;
+ if(k.pp&&item(k.pp)){let p=k.pp;const n=+k.port;h.push(pchip(p,n));let f=front(p,n);const far=item(p).link;
+  if(!f&&far&&item(far)){h.push(pchip(far,n));f=front(far,n)}if(!f)h.push(none('патч-корд у комутатор'));else{h.push(pchip(f.i,f.n));sw=f.i}}
+ else if(k.sw&&item(k.sw)){h.push(pchip(k.sw,+k.swp));sw=k.sw}else h.push(none('патч-панель'));
+ if(sw&&item(sw).type!=='router'){const u=uplink(sw);if(u)for(const[a,b]of u)h.push(pchip(...a),pchip(...b));else h.push(none('лінк до роутера'))}
+ return`<div class="chain">${h.join('<i></i>')}</div>`}
 
-function netmap(z){
- const card=r=>{const mine=D.sockets.filter(s=>s.rack===r.id),used=new Set(),seen=new Set();
-  const dev=i=>{if(seen.has(i.id))return'';seen.add(i.id);const l=mine.filter(s=>!used.has(s.id)&&(s.sw===i.id||!s.sw&&s.pp===i.id));l.forEach(s=>used.add(s.id));
-   return`<div class="node"><div class="nh" data-item="${i.id}"><b>${TYPES[i.type][0]}</b> ${esc(i.name)} ${esc(i.ip)}${i.link?`<div class="trunk">⇄ ${esc(peer(i))}</div>`:''}</div>${showS?table(l):''}${r.items.filter(c=>c.up===i.id).map(dev).join('')}</div>`};
-  const tree=r.items.filter(i=>!r.items.some(x=>x.id===i.up)).map(dev).join('')+r.items.map(dev).join(''),rest=mine.filter(s=>!used.has(s.id)),up=find(r.up);
-  return`<article style="border-top-color:${color(r.id)}"><h3 data-id="${r.id}">${esc(r.name)} <small>${esc(D.floors.find(f=>f.id===r.floor)?.name)}, розеток: ${mine.length}</small></h3>${up?`<p>Аплінк до ${esc(up.name)}</p>`:''}${tree||'<p>Обладнання ще не додано.</p>'}${showS&&rest.length?'<p>Без патч-панелі й комутатора</p>'+table(rest):''}</article>`};
- const free=D.sockets.filter(s=>!find(s.rack));
- return`<div class="map" style="zoom:${z}">${D.racks.length?overview()+'<p class="legend">Суцільна лінія означає аплінк, помаранчевий пунктир означає магістраль патч-панелей. <label><input type="checkbox" data-show '+(showS?'checked':'')+'> Показувати розетки</label></p>':'<p>Додайте ШР на плані поверху.</p>'}<div class="cards">${D.racks.map(card).join('')}${free.length?'<article><h3>Без ШР</h3>'+table(free)+'</article>':''}</div></div>`}
+function netmap(z){const cords=D.links.map(l=>`<div class="chain">${pchip(...l[0])}<i></i>${pchip(...l[1])}</div>`).join('');
+ const group=(t,c,list)=>list.length?`<article style="border-top-color:${c}"><h3>${esc(t)}</h3>${list.map(chain).join('')}</article>`:'';
+ return`<div class="map" style="zoom:${z}">${D.racks.length?overview():'<p>Додайте ШР на плані поверху.</p>'}${D.racks.map(r=>group(r.name+': шляхи підключення',color(r.id),D.sockets.filter(k=>k.rack===r.id))).join('')}${group('Без ШР','#777',D.sockets.filter(k=>!find(k.rack)))}${cords?'<article><h3>Патч-корди між обладнанням</h3>'+cords+'</article>':''}</div>`}
 
-function rackview(){return D.racks.map(r=>`<div class="cab" style="border-color:${color(r.id)}"><button data-id="${r.id}"><b>${esc(r.name)}</b></button> ${esc(D.floors.find(f=>f.id===r.floor)?.name)}
- ${r.items.map(i=>`<div class="dev"><button data-item="${i.id}">${TYPES[i.type][0]}: ${esc(i.name)} ✎</button> ${esc(i.ip)}${i.link?` <b>⇄ ${esc(peer(i))}</b>`:''}<div class="ports">${Array.from({length:i.ports},(_,n)=>{const l=D.sockets.filter(s=>i.type==='patch'?s.pp===i.id&&+s.port===n+1:s.sw===i.id&&+s.swp===n+1);return`<button ${l[0]?`data-id="${l[0].id}" class="${l[1]?'bad':'on'}" style="border:2px solid ${color(r.id)}"`:'disabled'} title="${esc(l.map(s=>s.name).join(', '))}">${n+1}<br>${esc(l[0]?.name||'·')}</button>`}).join('')}</div></div>`).join('')}
- <select data-add="${r.id}"><option value="">+ Додати обладнання</option>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div>`).join('')||'<p class="cab">Додайте ШР на плані поверху.</p>'}
+function rackview(){const hot=psel&&front(psel.i,psel.n);
+ const port=(r,i,n)=>{const f=front(i.id,n),k=i.type==='patch'&&D.sockets.filter(s=>s.pp===i.id&&+s.port===n),on=psel&&(psel.i===i.id&&psel.n===n||hot?.i===i.id&&hot.n===n);
+  const txt=k&&k.length?k.map(s=>s.name).join(', '):f?.s?f.s.name:f?item(f.i).name+':'+(f.n||'?'):'';
+  return`<button class="port ${k&&k.length>1?'bad':k&&k.length?'sk':f?'cd':''} ${i.link?'tr':''} ${on?'hot':''}" data-port="${i.id}:${n}" title="${esc(txt)}"><b>${n}</b><span>${esc(txt)}</span></button>`};
+ return`<p class="legend"><span class="key sk"></span>розетка <span class="key cd"></span>патч-корд <span class="key tr"></span>магістраль. Клікніть порт, щоб під’єднати його.</p><div class="racks">${D.racks.map(r=>`<div class="cab"><button class="ttl" data-id="${r.id}" style="background:${color(r.id)}">${esc(r.name)}, ${esc(D.floors.find(f=>f.id===r.floor)?.name)}</button>
+ ${r.items.map(i=>`<div class="dev ${i.type}"><button class="dn" data-item="${i.id}">${esc(i.name)} <small>${esc(i.ip)}${i.link?' ⇄ '+esc(peer(i)):''}</small></button><div class="ports">${Array.from({length:i.ports},(_,n)=>port(r,i,n+1)).join('')}</div></div>`).join('')}
+ <select data-add="${r.id}"><option value="">+ Додати обладнання</option>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div>`).join('')||'<p>Додайте ШР на плані поверху.</p>'}</div>`}
+
+function portside(el){const{i:id,n}=psel,i=item(id),r=rackOf(id),f=front(id,n),patch=i.type==='patch',k=patch&&D.sockets.find(s=>s.pp===id&&+s.port===n);
+ const sel_=(v,t)=>`<option value="${v}" ${v===(f?.s?'s:'+f.s.id:f?f.i+':'+f.n:'')?'selected':''}>${esc(t)}</option>`;
+ const ports=D.racks.map(x=>x.items.filter(d=>d!==i).map(d=>`<optgroup label="${esc(x.name+' / '+d.name)}">${Array.from({length:d.ports},(_,m)=>{const q=front(d.id,m+1);return sel_(d.id+':'+(m+1),d.name+', порт '+(m+1)+(q?' (зайнятий)':''))}).join('')}</optgroup>`).join('')).join('');
+ const socks=patch?'':`<optgroup label="Розетка напряму">${D.sockets.filter(s=>s.rack===r.id&&!s.pp).map(s=>sel_('s:'+s.id,s.name)).join('')}</optgroup>`;
+ const path=k||f?.s||(f&&D.sockets.find(s=>s.pp===f.i&&+s.port===f.n))||D.sockets.find(s=>s.sw===id&&+s.swp===n);
+ el.innerHTML=`<h3>${esc(r.name)}: ${esc(pname(id,n))}</h3>${patch?`<label>Позаду: кабель від розетки<select id="ps"><option value="">немає</option>${D.sockets.filter(s=>s.rack===r.id).map(s=>`<option value="${s.id}" ${s===k?'selected':''}>${esc(s.name+(s.room?', '+s.room:''))}</option>`).join('')}</select></label>`:''}<label>${patch?'Спереду: патч-корд у':'Кабель із цього порту йде в'}<select id="pc"><option value="">нікуди</option>${ports}${socks}</select></label>${path?'<p>Увесь шлях:</p><div class="vert">'+chain(path)+'</div>':''}<button id="back">Закрити</button>`;
+ $('#back').onclick=()=>{psel=null;render()};$('#pc').onchange=e=>{plug(id,n,e.target.value);change();render()};
+ if(patch)$('#ps').onchange=e=>{const cord=front(id,n);unplug(id,n);for(const s of D.sockets)if(s.pp===id&&+s.port===n){delete s.pp;delete s.port}
+  const s=find(e.target.value);if(s){delete s.sw;delete s.swp;s.pp=id;s.port=String(n)}if(cord?.i)plug(id,n,cord.i+':'+cord.n);change();render()}}
 
 function side(){
  const o=find(sel)||item(sel),el=$('#side');
  if(draw){const s=find(draw);el.innerHTML=`<p>Клікайте по поворотах кабелю, потім по ШР. Якщо ШР на іншому поверсі, доведіть трасу до стояка й виберіть ШР тут.</p><select id="far"><option value="">ШР на іншому поверсі</option>${D.racks.filter(r=>r.floor!==s.floor).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select> <button id="cancel">Скасувати</button>`;
   $('#cancel').onclick=()=>{draw=null;render()};$('#far').onchange=e=>{if(!pts.length)return alert('Позначте точку стояка на плані');finish(e.target.value)};return}
+ if(psel&&tab!=='plan'&&item(psel.i))return portside(el);
  if(!o){const list=()=>{$('#list').innerHTML=[...D.racks,...D.sockets].filter(x=>[x.name,x.room,x.device,x.vlan,x.note].join(' ').toLowerCase().includes(q.toLowerCase())).map(x=>`<button class="row" data-id="${x.id}">${esc(x.name)} <small>${esc([D.floors.find(f=>f.id===x.floor)?.name,x.room].filter(Boolean).join(', '))}</small></button>`).join('');$('#list').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>pick(b.dataset.id))};
   el.innerHTML=`<b>ШР: ${D.racks.length}, розеток: ${D.sockets.length}</b><input id="q" placeholder="Пошук" value="${esc(q)}" style="width:100%;margin:8px 0"><div id="list"></div>`;$('#q').oninput=e=>{q=e.target.value;list()};list();return}
  const sock=D.sockets.includes(o),isRack=D.racks.includes(o),r=find(o.rack),home=D.racks.find(x=>x.items.includes(o));
  const inp=(k,t)=>`<label>${t}<input data-k="${k}" value="${esc(o[k])}"></label>`,opt=(k,t,a)=>`<label>${t}<select data-k="${k}"><option value="">немає</option>${a.map(x=>`<option value="${x.id}" ${o[k]===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
- el.innerHTML=(sock?`<label>Портів у цій точці<input type="number" id="cnt" min="1" max="24" value="${mates(o).length}"></label>`+(o.g?'<table style="width:100%;font-size:12px"><tr><th>Розетка<th>Патч<th>Комут.</tr>'+mates(o).map(m=>`<tr><td><button data-sel="${m.id}">${m===o?'<b>'+esc(m.name)+'</b>':esc(m.name)}</button>`+['port','swp'].map(k=>`<td><input data-g="${m.id}" data-f="${k}" value="${esc(m[k])}" style="width:52px">`).join('')).join('')+'</table><p>Кімната, ШР, панель, комутатор, траса та вигляд спільні для групи.</p>':''):'')+inp('name','Назва')+(sock?inp('room','Кімната')+opt('rack','ШР',D.racks)+opt('pp','Патч-панель',r?.items.filter(i=>i.type==='patch')||[])+inp('port','Порт патч-панелі')+opt('sw','Комутатор / роутер',r?.items.filter(i=>i.type==='switch'||i.type==='router')||[])+inp('swp','Порт комутатора')+inp('device','Пристрій')+inp('vlan','VLAN / IP')+inp('extra','Додаткові метри (спуски, стояк)')+`<p>Довжина кабелю: ${length(o)||'потрібні траса й масштаб'}</p><button id="route">Прокласти кабель</button> `:isRack?opt('up','Аплінк до ШР',D.racks.filter(x=>x!==o)):inp('ip','IP-адреса')+inp('ports','Кількість портів')+opt('up','Підключено до',home.items.filter(i=>i!==o))+(o.type==='patch'?opt('link','Магістраль: уся панель на',D.racks.filter(x=>x!==home).flatMap(x=>x.items.filter(i=>i.type==='patch').map(i=>({id:i.id,name:x.name+' / '+i.name})))):''))+inp('note','Примітка')+(sock||isRack?`<label>Іконка<select data-k="icon"><option value="">стандартна</option>${Object.entries(D.icons||{}).map(([k,v])=>`<option value="${k}" ${o.icon===k?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Завантажити свою SVG<input type="file" id="svg" accept=".svg,image/svg+xml"></label><label>Розмір<input type="range" data-k="size" min="0.4" max="4" step="0.2" value="${o.size||1}"></label><label>Колір<input type="color" data-k="color" value="${o.color||(isRack?color(o.id):color(o.rack))}"></label><button id="auto">Стандартний колір</button> <button id="all">Такий вигляд для всіх ${isRack?'шаф':'розеток'}</button> `:'')+'<button id="del">Видалити</button> <button id="back">До списку</button>';
- el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{const k=i.dataset.k;o[k]=k==='size'?+i.value:k==='ports'?Math.min(96,Math.max(0,parseInt(i.value)||0)):i.value;if(k==='link')trunk(o,i.value);if(k==='rack'){delete o.route;delete o.pp;delete o.sw}change();render()});
+ el.innerHTML=(sock?'<div class="vert">'+chain(o)+'</div>':'')+(sock?`<label>Портів у цій точці<input type="number" id="cnt" min="1" max="24" value="${mates(o).length}"></label>`+(o.g?'<table style="width:100%;font-size:12px"><tr><th>Розетка<th>Патч<th>Комут.</tr>'+mates(o).map(m=>`<tr><td><button data-sel="${m.id}">${m===o?'<b>'+esc(m.name)+'</b>':esc(m.name)}</button>`+['port','swp'].map(k=>`<td><input data-g="${m.id}" data-f="${k}" value="${esc(m[k])}" style="width:52px">`).join('')).join('')+'</table><p>Кімната, ШР, траса та вигляд спільні. Панель і порти в кожної розетки свої.</p>':''):'')+inp('name','Назва')+(sock?inp('room','Кімната')+opt('rack','ШР',D.racks)+opt('pp','Патч-панель',r?.items.filter(i=>i.type==='patch')||[])+inp('port','Порт патч-панелі')+opt('sw','Комутатор / роутер',r?.items.filter(i=>i.type==='switch'||i.type==='router')||[])+inp('swp','Порт комутатора')+inp('device','Пристрій')+inp('vlan','VLAN / IP')+inp('extra','Додаткові метри (спуски, стояк)')+`<p>Довжина кабелю: ${length(o)||'потрібні траса й масштаб'}</p><button id="route">Прокласти кабель</button> `:isRack?opt('up','Аплінк до ШР',D.racks.filter(x=>x!==o)):inp('ip','IP-адреса')+inp('ports','Кількість портів')+(o.type==='patch'?opt('link','Магістраль: уся панель на',D.racks.filter(x=>x!==home).flatMap(x=>x.items.filter(i=>i.type==='patch').map(i=>({id:i.id,name:x.name+' / '+i.name})))):''))+inp('note','Примітка')+(sock||isRack?`<label>Іконка<select data-k="icon"><option value="">стандартна</option>${Object.entries(D.icons||{}).map(([k,v])=>`<option value="${k}" ${o.icon===k?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Завантажити свою SVG<input type="file" id="svg" accept=".svg,image/svg+xml"></label><label>Розмір<input type="range" data-k="size" min="0.4" max="4" step="0.2" value="${o.size||1}"></label><label>Колір<input type="color" data-k="color" value="${o.color||(isRack?color(o.id):color(o.rack))}"></label><button id="auto">Стандартний колір</button> <button id="all">Такий вигляд для всіх ${isRack?'шаф':'розеток'}</button> `:'')+'<button id="del">Видалити</button> <button id="back">До списку</button>';
+ el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{const k=i.dataset.k;o[k]=k==='size'?+i.value:k==='ports'?Math.min(96,Math.max(0,parseInt(i.value)||0)):i.value;if(k==='link')trunk(o,i.value);if(k==='pp'||k==='sw')for(const m of mates(o))m[k]||=i.value;if(k==='rack'){delete o.route;delete o.pp;delete o.sw}change();render()});
  $('#back').onclick=()=>{sel=null;render()};
  if(sock){$('#cnt').onchange=e=>{resize(o,e.target.value);change();render()};
   el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{sel=b.dataset.sel;render()});el.querySelectorAll('[data-g]').forEach(i=>i.onchange=()=>{find(i.dataset.g)[i.dataset.f]=i.value;change();render()})}
  if(sock||isRack)look(o,isRack);
- $('#del').onclick=()=>{if(!confirm('Видалити «'+o.name+'»?'))return;const gone=[o.id,...(o.items||[]).map(i=>i.id)];D.racks=D.racks.filter(x=>x!==o);D.sockets=D.sockets.filter(x=>x!==o);D.racks.forEach(x=>x.items=x.items.filter(i=>i!==o));
+ $('#del').onclick=()=>{if(!confirm('Видалити «'+o.name+'»?'))return;const gone=[o.id,...(o.items||[]).map(i=>i.id)];D.links=D.links.filter(l=>!l.some(e=>gone.includes(e[0])));D.racks=D.racks.filter(x=>x!==o);D.sockets=D.sockets.filter(x=>x!==o);D.racks.forEach(x=>x.items=x.items.filter(i=>i!==o));
   for(const x of[...D.sockets,...D.racks,...D.racks.flatMap(x=>x.items)]){if(gone.includes(x.rack)){delete x.rack;delete x.route}for(const k of['pp','sw','up','link'])if(gone.includes(x[k]))delete x[k]}sel=null;change();render()};
  if(sock)$('#route').onclick=()=>{if(!D.racks.length)return alert('Спочатку додайте ШР');cur=o.floor;draw=o.id;pts=[];tab='plan';mode='move';render()}}
 function look(o,isRack){
@@ -167,6 +207,7 @@ function pdf(){const rows=D.sockets.map(s=>`<tr>${[s.name,D.floors.find(f=>f.id=
 const view=$('#view');let calib=null;
 function at(e){const s=view.querySelector('svg'),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse());return{x:Math.round(p.x),y:Math.round(p.y)}}
 view.onclick=e=>{
+ const pt=e.target.closest('[data-port]')?.dataset.port;if(pt&&tab!=='plan'){const[i,n]=pt.split(':');psel={i,n:+n};sel=null;return render()}psel=null;
  const id=e.target.closest('[data-id]')?.dataset.id,it=e.target.closest('[data-item]')?.dataset.item;
  if(tab!=='plan'){if(it){sel=it;render()}else if(id){sel=id;render()}return}
  if(!e.target.closest('svg'))return;const p=at(e),f=F();
