@@ -105,7 +105,7 @@ function change(){norm();const cs=D.sockets.find(s=>s.id===sel);if(cs)share(cs);
 function length(s){const r=find(s.rack),f=D.floors.find(f=>f.id===s.floor);if(!f?.scale||!s.route||!r)return'';const p=[s,...s.route,...r.floor===s.floor?[r]:[]];let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);return(n*f.scale+(parseFloat(s.extra)||0)).toFixed(1)+' м'}
 
 function plan(f,z){
- const u=f.w/130,line=(p,c,w,d='')=>`<polyline points="${p.map(q=>q.x+','+q.y).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" ${d}/>`,label=(o,t)=>`<text x="${o.x}" y="${o.y-u*1.3}" text-anchor="middle" font-size="${u*1.3}" fill="#000" stroke="#fff" stroke-width="${u*.3}" paint-order="stroke">${esc(t)}</text>`;
+ const u=f.w/130,line=(p,c,w,d='')=>`<polyline points="${p.map(q=>q.x+','+q.y).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" ${d}/>`,label=(o,t,z=1)=>`<text x="${o.x}" y="${o.y-u*1.3*z}" text-anchor="middle" font-size="${u*1.3*z}" fill="#000" stroke="#fff" stroke-width="${u*.3*z}" paint-order="stroke">${esc(t)}</text>`;
  let h=imgs[f.id]?`<image href="${imgs[f.id]}" width="${f.w}" height="${f.h}"/>`:`<rect width="${f.w}" height="${f.h}" fill="#fff"/><text x="${f.w/2}" y="${f.h/2}" text-anchor="middle" font-size="${u*2}" fill="#555">${esc(f.name)}: завантажте план</text>`;
  const ss=D.sockets.filter(s=>s.floor===f.id),rs=D.racks.filter(r=>r.floor===f.id);
  for(const s of ss){const r=find(s.rack);if(r&&s.route){const p=[s,...s.route,...r.floor===f.id?[r]:[]];h+=line(p,color(r.id),sel===s.id?u*.6:u*.25);if(r.floor!==f.id)h+=label(p.at(-1),'↕ '+r.name)}}
@@ -113,9 +113,9 @@ function plan(f,z){
  if(draw&&find(draw).floor===f.id)h+=line([find(draw),...pts],'#d00',u*.3,`stroke-dasharray="${u}"`);
  const done=new Set(),pts1=ss.filter(s=>!s.g||!done.has(s.g)&&done.add(s.g));
  for(const s of pts1)h+=`<g data-id="${s.id}" style="cursor:pointer">${sockmark(s,u,sel)}</g>`;
- for(const r of rs)h+=`<g data-id="${r.id}" style="cursor:pointer">${marker(r,u*(sel===r.id?2.6:2.1)*(r.size||1),color(r.id),true)}${label({x:r.x,y:r.y-u*((r.size||1)-1)},r.name)}</g>`;
+ for(const r of rs)h+=`<g data-id="${r.id}" style="cursor:pointer">${marker(r,u*(sel===r.id?2.6:2.1)*(r.size||1),color(r.id),true)}${label({x:r.x,y:r.y-u*1.05*(r.size||1)+u*(r.size||1)},r.name,r.size||1)}</g>`;
  for(const d of D.devices.filter(d=>d.floor===f.id)){const k=ss.find(x=>x.id===d.socket),z=u*(sel===d.id?3.2:2.6)*(d.size||1);if(k)h+=line([d,k],'#555',u*.2,`stroke-dasharray="${u*.6}"`);
-  h+=`<g data-id="${d.id}" style="cursor:pointer">${D.icons[d.icon]?marker(d,z,d.color):`<circle cx="${d.x}" cy="${d.y}" r="${z/2}" fill="#fff" stroke="${d.color||'#333'}" stroke-width="${z/12}"/><text x="${d.x}" y="${d.y+z*.22}" text-anchor="middle" font-size="${z*.6}">${KIND[d.kind][0]}</text>`}${label({x:d.x,y:d.y-z/2+u*.8},d.name)}</g>`}
+  h+=`<g data-id="${d.id}" style="cursor:pointer">${D.icons[d.icon]?marker(d,z,d.color):`<circle cx="${d.x}" cy="${d.y}" r="${z/2}" fill="#fff" stroke="${d.color||'#333'}" stroke-width="${z/12}"/><text x="${d.x}" y="${d.y+z*.22}" text-anchor="middle" font-size="${z*.6}">${KIND[d.kind][0]}</text>`}${label({x:d.x,y:d.y-z/2+u*(d.size||1)},d.name,d.size||1)}</g>`}
  return`<svg viewBox="0 0 ${f.w} ${f.h}" width="${z*100}%">${h}</svg>`}
 
 const rackOf=id=>D.racks.find(r=>r.items.some(i=>i.id===id));
