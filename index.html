@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мапа мережі будівлі</title>
+<style>
+:root{--bg:#eef2f4;--p:#fff;--t:#152b35;--l:#c5d1d7;--a:#006d77;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d24;--p:#172a33;--t:#e3eef2;--l:#35505c;--a:#35a7ad}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--t);height:100dvh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--p);border-bottom:3px solid var(--a);align-items:center}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--p);border:1px solid var(--l);border-radius:4px;padding:6px 9px}
+button{cursor:pointer}button.on{background:var(--a);border-color:var(--a);color:#fff}
+main{flex:1;display:flex;min-height:0}#view{flex:1;overflow:auto}
+aside{width:280px;overflow:auto;background:var(--p);border-left:1px solid var(--l);padding:10px}
+aside label{display:block;margin:8px 0}aside label>*{display:block;width:100%}
+.row{display:block;width:100%;text-align:left;margin:3px 0}
+svg{display:block;user-select:none}svg text{font-family:system-ui,sans-serif}
+dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radius:6px;width:min(420px,92vw)}dialog input{width:100%;margin:4px 0 10px}
+@media(max-width:700px){main{flex-direction:column}aside{width:auto;height:38%;border-left:0;border-top:1px solid var(--l)}}
+</style></head><body>
+<header>
+<button data-m="move">Вибір</button><button data-m="socket">+ Розетка</button><button data-m="rack">+ ШР</button><button data-m="scale">Масштаб</button>
+<button id="bPlan">Завантажити план</button><button id="bMap">Мапа мережі</button>
+<button id="zo">−</button><button id="zi">+</button>
+<button id="bSave">Зберегти</button><button id="bLoad">Оновити</button><button id="bCfg">GitHub</button><button id="bExp">Експорт</button><button id="bImp">Імпорт</button>
+<span id="st" role="status"></span>
+<input type="file" id="fPlan" accept="image/*" hidden><input type="file" id="fImp" accept=".json" hidden>
+</header>
+<main><div id="view"></div><aside id="side"></aside></main>
+<dialog id="cfg"><form method="dialog">
+<p>Дані зберігаються лише в <b>приватний</b> репозиторій.</p>
+Репозиторій (власник/назва)<input id="cR" placeholder="user/repo">
+Токен (зберігається тільки в цьому браузері)<input id="cT" type="password">
+<button value="ok">Підключити</button> <button value="off">Видалити токен</button> <button value="">Закрити</button>
+</form></dialog>
+<script>
+const $=s=>document.querySelector(s),FILE='data/network.json',COL=['#e8590c','#1971c2','#2f9e44','#9c36b5','#c2255c','#846358'];
+const blank=()=>({plan:null,w:1600,h:1000,scale:0,racks:[],sockets:[]});
+let D=blank(),img='',sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,map=false,dirty=false,planDirty=false,timer,busy=false,rev=0,drag=null;
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+let C=store('eth_cfg')||{repo:'',token:''};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const clean=d=>{for(const o of[...d.racks,...d.sockets]){for(const k of['id','rack','up'])if(o[k]&&!/^\w+$/.test(o[k]))throw new Error('пошкоджені дані');for(const p of[o,...o.route||[]]){p.x=+p.x||0;p.y=+p.y||0}}d.w=+d.w||1600;d.h=+d.h||1000};
+const say=t=>$('#st').textContent=t;
+const find=id=>D.racks.find(x=>x.id===id)||D.sockets.find(x=>x.id===id);
+const color=id=>{const i=D.racks.findIndex(r=>r.id===id);return i<0?'#777':COL[i%COL.length]};
+function draft(){try{localStorage.setItem('eth_draft',JSON.stringify({D,img,sha,dirty,planDirty,repo:C.repo}))}catch(e){say('Чернетка не вміщується в браузер, зробіть «Зберегти»')}}
+function change(){dirty=true;rev++;draft();say('Є незбережені зміни');clearTimeout(timer);if(C.token)timer=setTimeout(save,4000)}
+function length(s){const r=find(s.rack);if(!D.scale||!s.route||!r)return'';const p=[s,...s.route,r];let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);return(n*D.scale).toFixed(1)+' м'}
+
+function plan(){
+ const u=D.w/130,line=(p,c,w,d='')=>`<polyline points="${p.map(q=>q.x+','+q.y).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" ${d}/>`;
+ let h=img?`<image href="${img}" width="${D.w}" height="${D.h}"/>`:`<rect width="${D.w}" height="${D.h}" fill="#fff"/><text x="${D.w/2}" y="${D.h/2}" text-anchor="middle" font-size="${u*2}" fill="#555">Натисніть «Завантажити план»</text>`;
+ for(const s of D.sockets){const r=find(s.rack);if(r&&s.route)h+=line([s,...s.route,r],color(s.rack),sel===s.id?u*.6:u*.25)}
+ if(draw)h+=line([find(draw),...pts],'#d00',u*.3,`stroke-dasharray="${u}"`);
+ const label=(o,t)=>`<text x="${o.x}" y="${o.y-u*1.3}" text-anchor="middle" font-size="${u*1.3}" fill="#000" stroke="#fff" stroke-width="${u*.3}" paint-order="stroke">${esc(t)}</text>`;
+ for(const s of D.sockets)h+=`<g data-id="${s.id}" style="cursor:pointer"><circle cx="${s.x}" cy="${s.y}" r="${u*(sel===s.id?1.2:.85)}" fill="${color(s.rack)}" stroke="#fff" stroke-width="${u*.25}"/>${label(s,s.name)}</g>`;
+ for(const r of D.racks){const z=u*(sel===r.id?2.6:2.1);h+=`<g data-id="${r.id}" style="cursor:pointer"><rect x="${r.x-z/2}" y="${r.y-z/2}" width="${z}" height="${z}" fill="${color(r.id)}" stroke="#000" stroke-width="${u*.2}"/>${label(r,r.name)}</g>`}
+ return`<svg viewBox="0 0 ${D.w} ${D.h}" width="${zoom*100}%">${h}</svg>`}
+
+function netmap(){
+ let y=20,h='';const box=(x,y,t,c,id)=>`<g data-id="${id}" style="cursor:pointer"><rect x="${x}" y="${y}" width="250" height="30" rx="4" fill="${c}"/><text x="${x+8}" y="${y+20}" fill="#fff" font-size="13">${esc(t.slice(0,36))}</text></g>`;
+ const link=(x1,y1,x2,y2)=>`<path d="M${x1} ${y1}V${y2}H${x2}" fill="none" stroke="#888" stroke-width="2"/>`,seen=new Set();
+ function node(r,d){if(seen.has(r.id))return;seen.add(r.id);const x=20+d*50,top=y;h+=box(x,y,r.name+(r.gear?' · '+r.gear:''),color(r.id),r.id);y+=40;
+  for(const s of D.sockets.filter(s=>s.rack===r.id).sort((a,b)=>String(a.port).localeCompare(b.port,'uk',{numeric:true}))){h+=link(x+15,top+30,x+50,y+15)+box(x+50,y,[s.name,s.port&&'порт '+s.port,s.device].filter(Boolean).join(' · '),'#4a626d',s.id);y+=36}
+  for(const c of D.racks.filter(c=>c.up===r.id&&!seen.has(c.id))){h+=link(x+15,top+30,x+50,y+15);node(c,d+1)}}
+ D.racks.filter(r=>!find(r.up)).forEach(r=>node(r,0));D.racks.forEach(r=>node(r,0));
+ const free=D.sockets.filter(s=>!find(s.rack));if(free.length){h+=`<text x="20" y="${y+20}" fill="currentColor">Не підключені до ШР</text>`;y+=30;for(const s of free){h+=box(70,y,s.name,'#777',s.id);y+=36}}
+ const w=360+D.racks.length*50;return`<svg width="${w*zoom}" height="${(y+40)*zoom}" viewBox="0 0 ${w} ${y+40}">${h}</svg>`}
+
+function side(){
+ const o=find(sel),el=$('#side');
+ if(draw){el.innerHTML='<p>Клікайте по точках повороту кабелю, а потім по квадрату ШР.</p><button id="cancel">Скасувати</button>';$('#cancel').onclick=()=>{draw=null;render()};return}
+ if(!o){el.innerHTML=`<b>ШР: ${D.racks.length}, розеток: ${D.sockets.length}</b>`+[...D.racks,...D.sockets].map(x=>`<button class="row" data-id="${x.id}">${esc(x.name)} ${x.port?'(порт '+esc(x.port)+')':''}</button>`).join('');
+  el.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{sel=b.dataset.id;render()});return}
+ const sock=D.sockets.includes(o),inp=(k,t)=>`<label>${t}<input data-k="${k}" value="${esc(o[k])}"></label>`;
+ const pick=(k,t)=>`<label>${t}<select data-k="${k}"><option value="">немає</option>${D.racks.filter(r=>r!==o).map(r=>`<option value="${r.id}" ${o[k]===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>`;
+ el.innerHTML=inp('name','Назва')+(sock?inp('room','Кімната')+pick('rack','ШР')+inp('port','Порт патч-панелі')+inp('sw','Порт комутатора')+inp('device','Пристрій')+inp('vlan','VLAN / IP')+`<p>Довжина траси: ${length(o)||'потрібні траса й масштаб'}</p><button id="route">Прокласти кабель</button> `:inp('gear','Обладнання')+pick('up','Аплінк до ШР'))+inp('note','Примітка')+'<button id="del">Видалити</button> <button id="back">До списку</button>';
+ el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{o[i.dataset.k]=i.value;if(i.dataset.k==='rack')delete o.route;change();render()});
+ $('#back').onclick=()=>{sel=null;render()};
+ $('#del').onclick=()=>{if(!confirm('Видалити «'+o.name+'»?'))return;D.racks=D.racks.filter(x=>x!==o);D.sockets=D.sockets.filter(x=>x!==o);D.sockets.forEach(s=>{if(s.rack===o.id){delete s.rack;delete s.route}});D.racks.forEach(r=>{if(r.up===o.id)delete r.up});sel=null;change();render()};
+ if(sock)$('#route').onclick=()=>{if(!D.racks.length)return alert('Спочатку додайте ШР');draw=o.id;pts=[];map=false;mode='move';render()}}
+
+function render(){const v=$('#view'),l=v.scrollLeft,t=v.scrollTop;v.innerHTML=map?netmap():plan();v.scrollLeft=l;v.scrollTop=t;side();
+ document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',!map&&b.dataset.m===mode));$('#bMap').classList.toggle('on',map)}
+
+const view=$('#view');let calib=null;
+function at(e){const s=view.querySelector('svg'),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse());return{x:Math.round(p.x),y:Math.round(p.y)}}
+view.onclick=e=>{
+ const id=e.target.closest('[data-id]')?.dataset.id;
+ if(map){if(id){sel=id;render()}return}
+ const p=at(e);
+ if(draw){const r=D.racks.find(r=>r.id===id);if(r){const s=find(draw);s.rack=r.id;s.route=pts;sel=s.id;draw=null;change()}else pts.push(p);return render()}
+ if(mode==='scale'){if(!calib){calib=p;say('Клікніть другу точку відрізка')}else{const m=parseFloat((prompt('Довжина відрізка в метрах')||'').replace(',','.')),n=Math.hypot(p.x-calib.x,p.y-calib.y);calib=null;if(m>0&&n){D.scale=m/n;mode='move';change()}}return render()}
+ if(id){sel=id}else if(mode==='socket'){const o={id:uid(),name:'R-'+String(D.sockets.length+1).padStart(2,'0'),rack:D.racks[0]?.id,...p};D.sockets.push(o);sel=o.id;change()}
+ else if(mode==='rack'){const o={id:uid(),name:'ШР-'+(D.racks.length+1),...p};D.racks.push(o);sel=o.id;mode='move';change()}else sel=null;
+ render()};
+// перетягування мишею в режимі «Вибір»
+view.onpointerdown=e=>{const id=e.target.closest('[data-id]')?.dataset.id;if(!map&&!draw&&mode==='move'&&id&&e.pointerType==='mouse')drag={o:find(id),moved:false,x:e.clientX,y:e.clientY}};
+window.onpointermove=e=>{if(!drag||(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5))return;drag.moved=true;Object.assign(drag.o,at(e));render()};
+window.onpointerup=()=>{if(drag?.moved){sel=drag.o.id;change();render()}drag=null};
+
+async function api(path,opt={},raw){const r=await fetch(`https://api.github.com/repos/${C.repo}${path}`,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+C.token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}});
+ if(r.status===404&&!opt.method&&path)return null;if(!r.ok){const e=new Error((await r.json().catch(()=>({}))).message||r.status);e.status=r.status;throw e}return raw?r.blob():r.json()}
+async function assertPrivate(){const i=await api('');if(!i.private)throw new Error('репозиторій публічний, зробіть його приватним')}
+const b64=s=>{const b=new TextEncoder().encode(s);let x='';for(const c of b)x+=String.fromCharCode(c);return btoa(x)};
+const put=(path,content,old)=>api('/contents/'+path,{method:'PUT',body:JSON.stringify({message:'Оновлення мапи мережі',content,...(old&&{sha:old})})});
+async function save(){
+ if(!C.token)return $('#cfg').showModal();if(busy){clearTimeout(timer);timer=setTimeout(save,2000);return}
+ busy=true;say('Зберігаю…');const at_=rev;
+ try{await assertPrivate();if(planDirty&&img){const name=`data/plan-${uid()}.jpg`;await put(name,img.split(',')[1]);D.plan=name;planDirty=false}
+  sha=(await put(FILE,b64(JSON.stringify(D,null,1)),sha)).content.sha;dirty=rev!==at_;draft();say(dirty?'Є незбережені зміни':'Збережено на GitHub')}
+ catch(e){say(e.status===409||e.status===422?'Конфлікт: дані змінені деінде. Зробіть «Експорт», потім «Оновити»':'Не збережено: '+e.message)}
+ busy=false}
+async function load(){
+ if(!C.token)return $('#cfg').showModal();
+ if(dirty&&!confirm('Замінити незбережені зміни даними з GitHub?'))return;
+ say('Завантажую…');
+ try{await assertPrivate();const f=await api('/contents/'+FILE);
+  if(!f){sha=null;dirty=true;planDirty=!!img;return say('У репозиторії ще немає даних. Натисніть «Зберегти»')}
+  const text=await(await api('/git/blobs/'+f.sha,{},true)).text(),next=JSON.parse(text);let pic='';
+  if(next.plan){const blob=await api('/contents/'+next.plan,{},true);if(blob)pic=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok('data:image/jpeg;base64,'+r.result.split(',')[1]);r.readAsDataURL(blob)})}
+  clean(next);D=next;img=pic;sha=f.sha;dirty=planDirty=false;sel=draw=null;draft();render();say('Синхронізовано')}
+ catch(e){say('Не завантажено: '+e.message)}}
+
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;map=false;draw=calib=null;if(mode==='scale')say('Клікніть дві точки з відомою відстанню');render()});
+$('#bMap').onclick=()=>{map=!map;draw=null;render()};
+$('#zi').onclick=()=>{zoom*=1.3;render()};$('#zo').onclick=()=>{zoom/=1.3;render()};
+$('#bSave').onclick=save;$('#bLoad').onclick=load;
+$('#bCfg').onclick=()=>{$('#cR').value=C.repo;$('#cT').value=C.token;$('#cfg').returnValue='';$('#cfg').showModal()};
+$('#cfg').onclose=()=>{const a=$('#cfg').returnValue;if(!a)return;const repo=$('#cR').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/$/,'');if(repo!==C.repo){sha=null;D.plan=null;planDirty=!!img;dirty=D.sockets.length+D.racks.length>0||!!img}C={repo,token:a==='off'?'':$('#cT').value.trim()};store('eth_cfg',C);if(C.token)load()};
+$('#bPlan').onclick=()=>$('#fPlan').click();
+$('#fPlan').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{const k=Math.min(1,2400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);
+  const fx=c.width/D.w,fy=c.height/D.h;[...D.racks,...D.sockets].forEach(o=>{for(const p of[o,...o.route||[]]){p.x*=fx;p.y*=fy}});D.w=c.width;D.h=c.height;D.scale=0;img=c.toDataURL('image/jpeg',.85);planDirty=true;change();render();URL.revokeObjectURL(i.src)};i.src=URL.createObjectURL(f);e.target.value=''};
+$('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({D,img})]));a.download='network-backup.json';a.click()};
+$('#bImp').onclick=()=>$('#fImp').click();
+$('#fImp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.D?.sockets)throw 0;if(!confirm('Замінити поточну мапу копією з файлу?'))return;clean(j.D);D=j.D;img=j.img?.startsWith('data:image/jpeg;base64,')?j.img:'';planDirty=!!img;sel=null;change();render()}catch(x){say('Це не файл резервної копії')}e.target.value=''};
+const d=store('eth_draft');if(d){({D,img,sha,dirty,planDirty}=d)}
+render();if(C.token&&!dirty)load();else if(dirty)say('Є незбережені зміни');
+</script></body></html>
