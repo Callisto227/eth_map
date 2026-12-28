@@ -143,7 +143,6 @@ function chain(k){const hops=[];let sw,miss='';
  if(k.pp&&item(k.pp)){let p=k.pp;const n=+k.port;hops.push([p,n]);let f=front(p,n);const far=item(p).link;
   if(!f&&far&&item(far)){hops.push([far,n]);f=front(far,n)}if(!f||!f.i)miss='патч-корд у комутатор';else{hops.push([f.i,f.n]);sw=f.i}}
  else if(k.sw&&item(k.sw)){hops.push([k.sw,+k.swp]);sw=k.sw}else miss='патч-панель';
- if(sw&&item(sw).type!=='router'){const u=uplink(sw);if(u)for(const[a,b]of u)hops.push(a,b);else miss='лінк до роутера'}
  const g=[];for(const[i,n]of hops){const last=g.at(-1);if(last?.i===i)last.n.push(n);else g.push({i,n:[n]})}
  const devs=D.devices.filter(d=>d.socket===k.id);
  const h=[...devs.length?devs.map(d=>chip('end',KIND[d.kind][1],d.name+(d.ip?', '+d.ip:''),`data-id="${d.id}"`)):[chip('end','Пристрій',k.device||'не вказано',`data-id="${k.id}"`)],chip('sock','Розетка',k.name+(k.room?', '+k.room:''),`data-id="${k.id}"`),
