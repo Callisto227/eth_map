@@ -51,8 +51,9 @@ const KIND={pc:['🖥️','Комп’ютер'],laptop:['💻','Ноутбук'
 const PT={net:['Інтернет','#2f9e44','І'],tel:['Телефон','#0c8599','Т'],cam:['Камера','#9c36b5','К']};
 const pt=k=>PT[k.pt]||PT.net;
 const ptsel=(k,attr)=>`<select ${attr}>${Object.entries(PT).map(([v,a])=>`<option value="${v}" ${a===pt(k)?'selected':''}>${a[0]}</option>`).join('')}</select>`;
-function badges(k,u){const l=mates(k);if(l.length<2&&pt(k)===PT.net)return'';const w=u*1.5,x=k.x-w*l.length/2,y=k.y+u*(k.size||1);
- return l.map((m,i)=>`<rect x="${x+i*w}" y="${y}" width="${w}" height="${w}" rx="${u*.2}" fill="${pt(m)[1]}" stroke="#fff" stroke-width="${u*.12}"/><text x="${x+i*w+w/2}" y="${y+w*.75}" text-anchor="middle" font-size="${u*1.05}" font-weight="700" fill="#fff">${pt(m)[2]}</text>`).join('')}
+function sockmark(k,u,sel){const l=mates(k),z=k.size||1,on=l.some(m=>m.id===sel),w=u*1.8*z,x=k.x-w*l.length/2,ic=D.icons?.[k.icon],y=ic?k.y+w*.7:k.y-w/2;
+ const name=k.g?base(k.name)+' ×'+l.length:k.name,top=ic?k.y-w*.8:y-w*.25;
+ return(ic?marker(k,w*1.4,k.color):'')+l.map((m,i)=>`<rect x="${x+i*w}" y="${y}" width="${w}" height="${w}" rx="${w*.15}" fill="${m.color||pt(m)[1]}" stroke="${on?'#ffd43b':'#fff'}" stroke-width="${w*(on?.18:.08)}"/><text x="${x+i*w+w/2}" y="${y+w*.74}" text-anchor="middle" font-size="${w*.68}" font-weight="700" fill="#fff">${pt(m)[2]}</text>`).join('')+`<text x="${k.x}" y="${top}" text-anchor="middle" font-size="${u*1.3*z}" fill="#000" stroke="#fff" stroke-width="${u*.3*z}" paint-order="stroke">${esc(name)}</text>`}
 const TYPES={pbx:['АТС',8],router:['Роутер',5],switch:['Комутатор',24],patch:['Патч-панель',24],ups:['ДБЖ',0],other:['Інше',0]};
 let D=blank(),O=[D],imgs={},cur='f1',pd=new Set(),tab='plan',q='',psel=null,kind='pc',sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,dirty=false,timer,busy=false,rev=0,drag=null;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
@@ -111,7 +112,7 @@ function plan(f,z){
  for(const r of rs)for(const i of r.items){const o=i.link&&rs.find(x=>x!==r&&x.items.some(y=>y.id===i.link));if(o&&r.id<o.id)h+=line([r,o],'#000',u*.5,`stroke-dasharray="${u} ${u/2}"`)}
  if(draw&&find(draw).floor===f.id)h+=line([find(draw),...pts],'#d00',u*.3,`stroke-dasharray="${u}"`);
  const done=new Set(),pts1=ss.filter(s=>!s.g||!done.has(s.g)&&done.add(s.g));
- for(const s of pts1)h+=`<g data-id="${s.id}" style="cursor:pointer">${marker(s,u*(mates(s).some(m=>m.id===sel)?1.2:.85)*2*(s.size||1),s.color||color(s.rack))}${label({x:s.x,y:s.y-u*((s.size||1)-1)},s.g?base(s.name)+' ×'+mates(s).length:s.name)}${badges(s,u)}</g>`;
+ for(const s of pts1)h+=`<g data-id="${s.id}" style="cursor:pointer">${sockmark(s,u,sel)}</g>`;
  for(const r of rs)h+=`<g data-id="${r.id}" style="cursor:pointer">${marker(r,u*(sel===r.id?2.6:2.1)*(r.size||1),color(r.id),true)}${label({x:r.x,y:r.y-u*((r.size||1)-1)},r.name)}</g>`;
  for(const d of D.devices.filter(d=>d.floor===f.id)){const k=ss.find(x=>x.id===d.socket),z=u*(sel===d.id?3.2:2.6)*(d.size||1);if(k)h+=line([d,k],'#555',u*.2,`stroke-dasharray="${u*.6}"`);
   h+=`<g data-id="${d.id}" style="cursor:pointer">${D.icons[d.icon]?marker(d,z,d.color):`<circle cx="${d.x}" cy="${d.y}" r="${z/2}" fill="#fff" stroke="${d.color||'#333'}" stroke-width="${z/12}"/><text x="${d.x}" y="${d.y+z*.22}" text-anchor="middle" font-size="${z*.6}">${KIND[d.kind][0]}</text>`}${label({x:d.x,y:d.y-z/2+u*.8},d.name)}</g>`}
