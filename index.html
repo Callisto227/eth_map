@@ -48,7 +48,12 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const say=t=>$('#st').textContent=t;
 const find=id=>D.racks.find(x=>x.id===id)||D.sockets.find(x=>x.id===id);
-const color=id=>{const i=D.racks.findIndex(r=>r.id===id);return i<0?'#777':COL[i%COL.length]};
+const color=id=>{const i=D.racks.findIndex(r=>r.id===id);return i<0?'#777':D.racks[i].color||COL[i%COL.length]};
+let mk=0;
+function marker(o,z,c,rack){const x=o.x-z/2,y=o.y-z/2,box=`x="${x}" y="${y}" width="${z}" height="${z}"`,ic=D.icons?.[o.icon];
+ if(!ic)return rack?`<rect ${box} fill="${c}" stroke="#000" stroke-width="${z/10}"/>`:`<circle cx="${o.x}" cy="${o.y}" r="${z/2}" fill="${c}" stroke="#fff" stroke-width="${z/7}"/>`;
+ const hit=`<rect ${box} fill="transparent"/>`;if(!o.color)return`<image href="${ic.src}" ${box}/>`+hit;
+ const m='mk'+mk++;return`<mask id="${m}" style="mask-type:alpha" maskUnits="userSpaceOnUse" ${box}><image href="${ic.src}" ${box}/></mask><rect ${box} fill="${c}" mask="url(#${m})"/>`+hit}
 const F=()=>D.floors.find(f=>f.id===cur)||D.floors[0];
 const item=id=>D.racks.flatMap(r=>r.items).find(i=>i.id===id);
 function mig(d,img){const pics={...img&&typeof img==='object'?img:{}};
@@ -57,6 +62,8 @@ function mig(d,img){const pics={...img&&typeof img==='object'?img:{}};
  for(const r of d.racks){r.items||=[];for(const i of r.items){i.ports=Math.min(96,Math.max(0,parseInt(i.ports)||0));if(!TYPES[i.type])i.type='other'}}
  for(const o of[...d.floors,...d.racks,...d.sockets,...d.racks.flatMap(r=>r.items)])for(const k of['id','floor','rack','up','pp','sw','link'])if(o[k]&&!/^\w+$/.test(o[k]))throw new Error('пошкоджені дані');
  for(const o of[...d.racks,...d.sockets])for(const p of[o,...o.route||[]]){p.x=+p.x||0;p.y=+p.y||0}
+ d.icons||={};for(const[k,v]of Object.entries(d.icons))if(!/^\w+$/.test(k)||!/^data:image\/svg\+xml;base64,[A-Za-z0-9+\/=]+$/.test(v.src))delete d.icons[k];
+ for(const o of[...d.racks,...d.sockets]){if(o.color&&!/^#[0-9a-f]{6}$/i.test(o.color))delete o.color;if(o.size)o.size=Math.min(4,Math.max(.4,+o.size||1));if(o.icon&&!d.icons[o.icon])delete o.icon}
  for(const f of d.floors){f.w=+f.w||1600;f.h=+f.h||1000;f.scale=+f.scale||0}
  for(const k in pics)if(!String(pics[k]).startsWith('data:image/jpeg;base64,'))delete pics[k];
  return[d,pics]}
@@ -73,8 +80,8 @@ function plan(f,z){
  for(const s of ss){const r=find(s.rack);if(r&&s.route){const p=[s,...s.route,...r.floor===f.id?[r]:[]];h+=line(p,color(r.id),sel===s.id?u*.6:u*.25);if(r.floor!==f.id)h+=label(p.at(-1),'↕ '+r.name)}}
  for(const r of rs)for(const i of r.items){const o=i.link&&rs.find(x=>x!==r&&x.items.some(y=>y.id===i.link));if(o&&r.id<o.id)h+=line([r,o],'#000',u*.5,`stroke-dasharray="${u} ${u/2}"`)}
  if(draw&&find(draw).floor===f.id)h+=line([find(draw),...pts],'#d00',u*.3,`stroke-dasharray="${u}"`);
- for(const s of ss)h+=`<g data-id="${s.id}" style="cursor:pointer"><circle cx="${s.x}" cy="${s.y}" r="${u*(sel===s.id?1.2:.85)}" fill="${color(s.rack)}" stroke="#fff" stroke-width="${u*.25}"/>${label(s,s.name)}</g>`;
- for(const r of rs){const w=u*(sel===r.id?2.6:2.1);h+=`<g data-id="${r.id}" style="cursor:pointer"><rect x="${r.x-w/2}" y="${r.y-w/2}" width="${w}" height="${w}" fill="${color(r.id)}" stroke="#000" stroke-width="${u*.2}"/>${label(r,r.name)}</g>`}
+ for(const s of ss)h+=`<g data-id="${s.id}" style="cursor:pointer">${marker(s,u*(sel===s.id?1.2:.85)*2*(s.size||1),s.color||color(s.rack))}${label({x:s.x,y:s.y-u*((s.size||1)-1)},s.name)}</g>`;
+ for(const r of rs)h+=`<g data-id="${r.id}" style="cursor:pointer">${marker(r,u*(sel===r.id?2.6:2.1)*(r.size||1),color(r.id),true)}${label({x:r.x,y:r.y-u*((r.size||1)-1)},r.name)}</g>`;
  return`<svg viewBox="0 0 ${f.w} ${f.h}" width="${z*100}%">${h}</svg>`}
 
 function netmap(z){
@@ -99,12 +106,18 @@ function side(){
   el.innerHTML=`<b>ШР: ${D.racks.length}, розеток: ${D.sockets.length}</b><input id="q" placeholder="Пошук" value="${esc(q)}" style="width:100%;margin:8px 0"><div id="list"></div>`;$('#q').oninput=e=>{q=e.target.value;list()};list();return}
  const sock=D.sockets.includes(o),isRack=D.racks.includes(o),r=find(o.rack),home=D.racks.find(x=>x.items.includes(o));
  const inp=(k,t)=>`<label>${t}<input data-k="${k}" value="${esc(o[k])}"></label>`,opt=(k,t,a)=>`<label>${t}<select data-k="${k}"><option value="">немає</option>${a.map(x=>`<option value="${x.id}" ${o[k]===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
- el.innerHTML=inp('name','Назва')+(sock?inp('room','Кімната')+opt('rack','ШР',D.racks)+opt('pp','Патч-панель',r?.items.filter(i=>i.type==='patch')||[])+inp('port','Порт патч-панелі')+opt('sw','Комутатор / роутер',r?.items.filter(i=>i.type==='switch'||i.type==='router')||[])+inp('swp','Порт комутатора')+inp('device','Пристрій')+inp('vlan','VLAN / IP')+inp('extra','Додаткові метри (спуски, стояк)')+`<p>Довжина кабелю: ${length(o)||'потрібні траса й масштаб'}</p><button id="route">Прокласти кабель</button> `:isRack?opt('up','Аплінк до ШР',D.racks.filter(x=>x!==o)):inp('ip','IP-адреса')+inp('ports','Кількість портів')+opt('up','Підключено до',home.items.filter(i=>i!==o))+(o.type==='patch'?opt('link','Магістраль: уся панель на',D.racks.filter(x=>x!==home).flatMap(x=>x.items.filter(i=>i.type==='patch').map(i=>({id:i.id,name:x.name+' / '+i.name})))):''))+inp('note','Примітка')+'<button id="del">Видалити</button> <button id="back">До списку</button>';
- el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{const k=i.dataset.k;o[k]=k==='ports'?Math.min(96,Math.max(0,parseInt(i.value)||0)):i.value;if(k==='link')trunk(o,i.value);if(k==='rack'){delete o.route;delete o.pp;delete o.sw}change();render()});
+ el.innerHTML=inp('name','Назва')+(sock?inp('room','Кімната')+opt('rack','ШР',D.racks)+opt('pp','Патч-панель',r?.items.filter(i=>i.type==='patch')||[])+inp('port','Порт патч-панелі')+opt('sw','Комутатор / роутер',r?.items.filter(i=>i.type==='switch'||i.type==='router')||[])+inp('swp','Порт комутатора')+inp('device','Пристрій')+inp('vlan','VLAN / IP')+inp('extra','Додаткові метри (спуски, стояк)')+`<p>Довжина кабелю: ${length(o)||'потрібні траса й масштаб'}</p><button id="route">Прокласти кабель</button> `:isRack?opt('up','Аплінк до ШР',D.racks.filter(x=>x!==o)):inp('ip','IP-адреса')+inp('ports','Кількість портів')+opt('up','Підключено до',home.items.filter(i=>i!==o))+(o.type==='patch'?opt('link','Магістраль: уся панель на',D.racks.filter(x=>x!==home).flatMap(x=>x.items.filter(i=>i.type==='patch').map(i=>({id:i.id,name:x.name+' / '+i.name})))):''))+inp('note','Примітка')+(sock||isRack?`<label>Іконка<select data-k="icon"><option value="">стандартна</option>${Object.entries(D.icons||{}).map(([k,v])=>`<option value="${k}" ${o.icon===k?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Завантажити свою SVG<input type="file" id="svg" accept=".svg,image/svg+xml"></label><label>Розмір<input type="range" data-k="size" min="0.4" max="4" step="0.2" value="${o.size||1}"></label><label>Колір<input type="color" data-k="color" value="${o.color||(isRack?color(o.id):color(o.rack))}"></label><button id="auto">Стандартний колір</button> <button id="all">Такий вигляд для всіх ${isRack?'шаф':'розеток'}</button> `:'')+'<button id="del">Видалити</button> <button id="back">До списку</button>';
+ el.querySelectorAll('[data-k]').forEach(i=>i.onchange=()=>{const k=i.dataset.k;o[k]=k==='size'?+i.value:k==='ports'?Math.min(96,Math.max(0,parseInt(i.value)||0)):i.value;if(k==='link')trunk(o,i.value);if(k==='rack'){delete o.route;delete o.pp;delete o.sw}change();render()});
  $('#back').onclick=()=>{sel=null;render()};
+ if(sock||isRack)look(o,isRack);
  $('#del').onclick=()=>{if(!confirm('Видалити «'+o.name+'»?'))return;const gone=[o.id,...(o.items||[]).map(i=>i.id)];D.racks=D.racks.filter(x=>x!==o);D.sockets=D.sockets.filter(x=>x!==o);D.racks.forEach(x=>x.items=x.items.filter(i=>i!==o));
   for(const x of[...D.sockets,...D.racks,...D.racks.flatMap(x=>x.items)]){if(gone.includes(x.rack)){delete x.rack;delete x.route}for(const k of['pp','sw','up','link'])if(gone.includes(x[k]))delete x[k]}sel=null;change();render()};
  if(sock)$('#route').onclick=()=>{if(!D.racks.length)return alert('Спочатку додайте ШР');cur=o.floor;draw=o.id;pts=[];tab='plan';mode='move';render()}}
+function look(o,isRack){
+ $('#auto').onclick=()=>{delete o.color;change();render()};
+ $('#all').onclick=()=>{for(const x of isRack?D.racks:D.sockets)for(const k of['icon','size','color'])o[k]?x[k]=o[k]:delete x[k];change();render()};
+ $('#svg').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>60000)return alert('SVG має бути до 60 КБ');const t=await f.text(),x=new DOMParser().parseFromString(t,'image/svg+xml');if(x.documentElement.nodeName!=='svg')return alert('Це не SVG-файл');
+  const id=uid();(D.icons||={})[id]={name:f.name.replace(/\.svg$/i,''),src:'data:image/svg+xml;base64,'+b64(t)};o.icon=id;change();render()}}
 function pick(id){const o=find(id);if(o){cur=o.floor}sel=id;render()}
 function finish(id){const s=find(draw);if(s.rack!==id){delete s.pp;delete s.sw}s.rack=id;s.route=pts;sel=s.id;draw=null;change();render()}
 
