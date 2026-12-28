@@ -26,7 +26,7 @@ dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radiu
 .vert .chain{flex-direction:column;align-items:stretch}.vert .chain i{width:3px;height:12px;margin:0 auto}
 .racks{display:flex;flex-wrap:wrap;gap:16px;padding:0 12px 12px;align-items:flex-start}.cab{background:#23292e;color:#eee;border:6px solid #596269;border-radius:6px;padding:8px;width:min(660px,100%)}.cab button,.cab select{color:#eee;background:#343c43;border-color:#596269}.cab .ttl{width:100%;font-weight:700;color:#fff}.cab .dev{border:0;border-left:6px solid #777;background:#2d343a;padding:6px;margin:8px 0}.dev.patch{border-color:#9c36b5!important}.dev.switch{border-color:#1971c2!important}.dev.router{border-color:#e8590c!important}.cab .dn{border:0;background:none;padding:0 0 4px}
 .cab .ports{grid-template-columns:repeat(12,minmax(0,1fr))}.cab .port{display:block;min-width:0;padding:2px 0;line-height:1.2}.port span{display:block;font-size:9px;height:11px;overflow:hidden;white-space:nowrap}.cab .port.sk,.key.sk{background:#2b8a3e}.cab .port.cd,.key.cd{background:#1864ab}.cab .port.bad{background:#c92a2a}.cab .port.tr,.key.tr{border-bottom:4px solid #f08c00}.cab .port.hot{outline:3px solid #ffd43b}.key{display:inline-block;width:12px;height:12px;margin-left:10px;margin-right:3px}
-#print{display:none}@media print{body{display:block;height:auto;background:#fff;color:#000;--t:#000;--p:#fff;--l:#999}body>:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print svg{width:100%;height:auto;max-height:180mm}table{border-collapse:collapse;width:100%;font-size:11px}td,th{border:1px solid #999;padding:3px;text-align:left}@page{size:A4 landscape;margin:10mm}}
+#print{display:none}@media print{#print svg{min-width:0!important}body{display:block;height:auto;background:#fff;color:#000;--t:#000;--p:#fff;--l:#999}body>:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print svg{width:100%;height:auto;max-height:180mm}table{border-collapse:collapse;width:100%;font-size:11px}td,th{border:1px solid #999;padding:3px;text-align:left}@page{size:A4 landscape;margin:10mm}}
 </style></head><body>
 <header>
 <button data-m="move">Вибір</button><button data-m="scale">Масштаб</button>
@@ -112,18 +112,6 @@ function plan(f,z){
   h+=`<g data-id="${d.id}" style="cursor:pointer">${D.icons[d.icon]?marker(d,z,d.color):`<circle cx="${d.x}" cy="${d.y}" r="${z/2}" fill="#fff" stroke="${d.color||'#333'}" stroke-width="${z/12}"/><text x="${d.x}" y="${d.y+z*.22}" text-anchor="middle" font-size="${z*.6}">${KIND[d.kind][0]}</text>`}${label({x:d.x,y:d.y-z/2+u*.8},d.name)}</g>`}
  return`<svg viewBox="0 0 ${f.w} ${f.h}" width="${z*100}%">${h}</svg>`}
 
-function overview(){const lv=[],seen=new Set(),pos={};
- const walk=(r,d)=>{if(seen.has(r.id))return;seen.add(r.id);(lv[d]||=[]).push(r);D.racks.filter(c=>c.up===r.id).forEach(c=>walk(c,d+1))};
- D.racks.filter(r=>!find(r.up)).forEach(r=>walk(r,0));D.racks.forEach(r=>walk(r,0));
- const rows=lv.flatMap(l=>Array.from({length:Math.ceil(l.length/4)},(_,i)=>l.slice(i*4,i*4+4))),W=Math.max(2,...rows.map(r=>r.length))*230;
- rows.forEach((row,j)=>row.forEach((r,i)=>pos[r.id]={x:W/row.length*(i+.5),y:20+j*120}));
- let lines='',boxes='';
- for(const r of D.racks){const p=pos[r.id],u=pos[r.up];if(u)lines+=`<path d="M${u.x} ${u.y+56}C${u.x} ${p.y-20} ${p.x} ${u.y+80} ${p.x} ${p.y}" fill="none" stroke="#888" stroke-width="3"/>`;
-  for(const i of r.items){const o=i.link&&D.racks.find(x=>x.items.some(y=>y.id===i.link));if(o&&r.id<o.id){const q=pos[o.id],y=Math.max(p.y,q.y)+92;lines+=`<path d="M${p.x+30} ${p.y+56}Q${(p.x+q.x)/2+30} ${y} ${q.x-30} ${q.y+56}" fill="none" stroke="#e8890c" stroke-width="3" stroke-dasharray="8 5"/>`}}
-  boxes+=`<g data-id="${r.id}" style="cursor:pointer"><rect x="${p.x-100}" y="${p.y}" width="200" height="56" rx="6" fill="${color(r.id)}"/><g fill="#fff" text-anchor="middle"><text x="${p.x}" y="${p.y+23}" font-size="16" font-weight="700">${esc(r.name.slice(0,22))}</text><text x="${p.x}" y="${p.y+43}" font-size="12">${esc((D.floors.find(f=>f.id===r.floor)?.name||'').slice(0,14))}, розеток: ${D.sockets.filter(s=>s.rack===r.id).length}</text></g></g>`}
- const H=rows.length*120+10;for(const l of D.links){const[a,b]=l.map(e=>rackOf(e[0]));if(a&&b&&a!==b&&a.up!==b.id&&b.up!==a.id)lines+=`<path d="M${pos[a.id].x} ${pos[a.id].y+28}L${pos[b.id].x} ${pos[b.id].y+28}" stroke="#888" stroke-width="3"/>`}
- return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin:0 auto">${lines}${boxes}</svg>`}
-
 const rackOf=id=>D.racks.find(r=>r.items.some(i=>i.id===id));
 const pname=(id,n)=>{const i=item(id);return i?i.name+', порт '+(n||'?'):''};
 // що увімкнено в порт обладнання спереду
@@ -149,9 +137,25 @@ function chain(k){const hops=[];let sw,miss='';
   ...g.map(x=>chip(item(x.i).type,item(x.i).name,(x.n.length>1?'порти ':'порт ')+x.n.filter(Boolean).join(' і '),`data-port="${x.i}:${x.n[0]}"`))];
  if(miss)h.push(none(miss));return`<div class="chain">${h.join('<i></i>')}</div>`}
 
-function netmap(z){const cords=D.links.map(l=>`<div class="chain">${pchip(...l[0])}<i></i>${pchip(...l[1])}</div>`).join('');
- const group=(t,c,list)=>list.length?`<article style="border-top-color:${c}"><h3>${esc(t)}</h3>${list.map(chain).join('')}</article>`:'';
- return`<div class="map" style="zoom:${z}">${D.racks.length?overview():'<p>Додайте ШР на плані поверху.</p>'}${D.racks.map(r=>group(r.name+': шляхи підключення',color(r.id),D.sockets.filter(k=>k.rack===r.id))).join('')}${group('Без ШР','#777',D.sockets.filter(k=>!find(k.rack)))}${cords?'<article><h3>Патч-корди між обладнанням</h3>'+cords+'</article>':''}</div>`}
+function swOf(k){if(k.sw&&item(k.sw))return[k.sw,k.swp];const n=+k.port,p=k.pp&&item(k.pp);if(!p||!n)return null;const f=front(p.id,n)||p.link&&front(p.link,n);return f?.i&&item(f.i)&&item(f.i).type!=='patch'?[f.i,f.n]:null}
+function forest(){const seen=new Set(),NC={router:'#e8590c',switch:'#1971c2'};
+ const sock=(k,port)=>({a:`data-id="${k.id}"`,c:'#2f9e44',t:k.name+(k.room?', '+k.room:''),s:k.pp&&item(k.pp)?item(k.pp).name+', порт '+(k.port||'?'):'без патч-панелі',l:port?'порт '+port:'',
+  kids:[...D.devices.filter(d=>d.socket===k.id).map(d=>({a:`data-id="${d.id}"`,c:'#4a626d',t:KIND[d.kind][0]+' '+d.name,s:d.ip||KIND[d.kind][1],kids:[]})),...k.device?[{a:`data-id="${k.id}"`,c:'#4a626d',t:k.device,s:k.vlan||'',kids:[]}]:[]]});
+ const dev=(i,label)=>{seen.add(i.id);const r=rackOf(i.id),kids=[];
+  for(const l of D.links)for(const[a,b]of[l,[...l].reverse()]){const c=item(b[0]);if(a[0]===i.id&&c&&c.type!=='patch'&&!seen.has(c.id))kids.push(dev(c,'порт '+a[1]+' → '+b[1]))}
+  D.sockets.map(k=>[k,swOf(k)]).filter(x=>x[1]?.[0]===i.id).sort((a,b)=>a[1][1]-b[1][1]).forEach(([k,w])=>kids.push(sock(k,w[1])));
+  return{a:`data-item="${i.id}"`,c:NC[i.type]||'#555',t:i.name,s:r.name+(i.ip?', '+i.ip:''),l:label,kids}};
+ const active=D.racks.flatMap(r=>r.items).filter(i=>i.type!=='patch'),roots=[];
+ for(const i of[...active.filter(i=>i.type==='router'),...active.filter(i=>i.type==='switch'),...active])if(!seen.has(i.id)&&(i.type==='router'||i.type==='switch'||D.links.some(l=>l.some(e=>e[0]===i.id))))roots.push(dev(i));
+ const free=D.sockets.filter(k=>!swOf(k));if(free.length)roots.push({a:'',c:'#c92a2a',t:'Не підключені',s:'немає порту комутатора',kids:free.map(k=>sock(k))});return roots}
+
+function netmap(z){let y=10,depth=0,edges='',nodes='';const cut=(t,n)=>esc(t.length>n?t.slice(0,n-1)+'…':t);
+ function put(n,d){depth=Math.max(depth,d);const x=10+d*280,ys=n.kids.map(c=>put(c,d+1)),my=ys.length?(ys[0]+ys.at(-1))/2:(y+=58)-58;
+  n.kids.forEach((c,j)=>{edges+=`<path d="M${x+200} ${my+24}C${x+240} ${my+24} ${x+240} ${ys[j]+24} ${x+280} ${ys[j]+24}" fill="none" stroke="${c.c}" stroke-width="2.5"/>`+(c.l?`<text x="${x+276}" y="${ys[j]+19}" text-anchor="end" font-size="10" fill="currentColor">${esc(c.l)}</text>`:'')});
+  nodes+=`<g ${n.a} style="cursor:pointer"><title>${esc(n.t+' · '+n.s)}</title><rect x="${x}" y="${my}" width="200" height="48" rx="8" fill="${n.c}"/><g fill="#fff"><text x="${x+10}" y="${my+20}" font-size="14" font-weight="700">${cut(n.t,24)}</text><text x="${x+10}" y="${my+38}" font-size="11">${cut(n.s,32)}</text></g></g>`;return my}
+ for(const r of forest()){put(r,0);y+=16}
+ const W=depth*280+220;
+ return`<div class="map" style="zoom:1">${nodes?`<svg viewBox="0 0 ${W} ${y}" style="width:${z*100}%;max-width:${W*z*1.2}px;min-width:${Math.min(W,700)*z}px;margin:0 auto">${edges}${nodes}</svg>`:'<p>Додайте в шафу роутер і комутатор, тоді тут з’явиться дерево мережі.</p>'}</div>`}
 
 function rackview(){const hot=psel&&front(psel.i,psel.n);
  const port=(r,i,n)=>{const f=front(i.id,n),k=i.type==='patch'&&D.sockets.filter(s=>s.pp===i.id&&+s.port===n),on=psel&&(psel.i===i.id&&psel.n===n||hot?.i===i.id&&hot.n===n);
