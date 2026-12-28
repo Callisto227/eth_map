@@ -17,6 +17,10 @@ dialog{background:var(--p);color:var(--t);border:1px solid var(--l);border-radiu
 .bar{display:flex;gap:4px;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--l);background:var(--p)}.sp{flex:1}
 .cab{margin:12px;background:var(--p);border:3px solid var(--t);border-radius:6px;padding:10px;max-width:760px}.dev{border:1px solid var(--l);border-left:8px solid var(--a);padding:8px;margin:8px 0}
 .ports{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px}.ports button{padding:4px 0;font-size:12px;overflow:hidden}.ports .on{font-weight:700}.ports .bad{background:#c92a2a;color:#fff}
+.map{padding:12px}.legend{text-align:center}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:12px;align-items:start}
+.map article{background:var(--p);border:1px solid var(--l);border-top:6px solid #777;border-radius:6px;padding:10px;min-width:0;break-inside:avoid;overflow-wrap:anywhere}.map h3{margin:0 0 6px;cursor:pointer}.map h3 small{font-weight:400}
+.node{border-left:2px solid var(--l);padding-left:10px;margin-top:8px}.nh{cursor:pointer}.trunk{color:#c46f00}.map table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}.map td,.map th{border-bottom:1px solid var(--l);padding:3px 4px;text-align:left;vertical-align:top}.map tr[data-id]{cursor:pointer}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 #print{display:none}@media print{body{display:block;height:auto;background:#fff;color:#000;--t:#000;--p:#fff;--l:#999}body>:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print svg{width:100%;height:auto;max-height:180mm}table{border-collapse:collapse;width:100%;font-size:11px}td,th{border:1px solid #999;padding:3px;text-align:left}@page{size:A4 landscape;margin:10mm}}
 </style></head><body>
 <header>
@@ -41,7 +45,7 @@ const $=s=>document.querySelector(s),FILE='data/network.json',COL=['#e8590c','#1
 const floor=(name,id)=>({id,name,plan:null,w:1600,h:1000,scale:0});
 const blank=()=>({floors:[floor('1 поверх','f1')],racks:[],sockets:[]});
 const TYPES={router:['Роутер',5],switch:['Комутатор',24],patch:['Патч-панель',24],ups:['ДБЖ',0],other:['Інше',0]};
-let D=blank(),imgs={},cur='f1',pd=new Set(),tab='plan',q='',sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,dirty=false,timer,busy=false,rev=0,drag=null;
+let D=blank(),imgs={},cur='f1',pd=new Set(),tab='plan',q='',showS=true,sha=null,mode='move',sel=null,draw=null,pts=[],zoom=1,dirty=false,timer,busy=false,rev=0,drag=null;
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 let C=store('eth_cfg')||{repo:'',token:''};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -84,15 +88,28 @@ function plan(f,z){
  for(const r of rs)h+=`<g data-id="${r.id}" style="cursor:pointer">${marker(r,u*(sel===r.id?2.6:2.1)*(r.size||1),color(r.id),true)}${label({x:r.x,y:r.y-u*((r.size||1)-1)},r.name)}</g>`;
  return`<svg viewBox="0 0 ${f.w} ${f.h}" width="${z*100}%">${h}</svg>`}
 
+function overview(){const lv=[],seen=new Set(),pos={};
+ const walk=(r,d)=>{if(seen.has(r.id))return;seen.add(r.id);(lv[d]||=[]).push(r);D.racks.filter(c=>c.up===r.id).forEach(c=>walk(c,d+1))};
+ D.racks.filter(r=>!find(r.up)).forEach(r=>walk(r,0));D.racks.forEach(r=>walk(r,0));
+ const rows=lv.flatMap(l=>Array.from({length:Math.ceil(l.length/4)},(_,i)=>l.slice(i*4,i*4+4))),W=Math.max(2,...rows.map(r=>r.length))*230;
+ rows.forEach((row,j)=>row.forEach((r,i)=>pos[r.id]={x:W/row.length*(i+.5),y:20+j*120}));
+ let lines='',boxes='';
+ for(const r of D.racks){const p=pos[r.id],u=pos[r.up];if(u)lines+=`<path d="M${u.x} ${u.y+56}C${u.x} ${p.y-20} ${p.x} ${u.y+80} ${p.x} ${p.y}" fill="none" stroke="#888" stroke-width="3"/>`;
+  for(const i of r.items){const o=i.link&&D.racks.find(x=>x.items.some(y=>y.id===i.link));if(o&&r.id<o.id){const q=pos[o.id],y=Math.max(p.y,q.y)+92;lines+=`<path d="M${p.x+30} ${p.y+56}Q${(p.x+q.x)/2+30} ${y} ${q.x-30} ${q.y+56}" fill="none" stroke="#e8890c" stroke-width="3" stroke-dasharray="8 5"/>`}}
+  boxes+=`<g data-id="${r.id}" style="cursor:pointer"><rect x="${p.x-100}" y="${p.y}" width="200" height="56" rx="6" fill="${color(r.id)}"/><g fill="#fff" text-anchor="middle"><text x="${p.x}" y="${p.y+23}" font-size="16" font-weight="700">${esc(r.name.slice(0,22))}</text><text x="${p.x}" y="${p.y+43}" font-size="12">${esc((D.floors.find(f=>f.id===r.floor)?.name||'').slice(0,14))}, розеток: ${D.sockets.filter(s=>s.rack===r.id).length}</text></g></g>`}
+ const H=rows.length*120+10;return`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;margin:0 auto">${lines}${boxes}</svg>`}
+
+function table(list){list=[...list].sort((a,b)=>String(a.swp||a.port||'').localeCompare(String(b.swp||b.port||''),'uk',{numeric:true}));
+ return list.length?`<table><tr><th>Порт комут.<th>Патч-порт<th>Розетка<th>Кімната, пристрій<th>VLAN / IP</tr>${list.map(s=>`<tr data-id="${s.id}"><td>${esc(s.swp||'–')}<td>${esc(s.pp?(item(s.pp)?.name||'')+' : '+(s.port||'?'):s.port||'–')}<td><b>${esc(s.name)}</b><td>${esc([s.room,s.device].filter(Boolean).join(', '))}<td>${esc(s.vlan)}</tr>`).join('')}</table>`:''}
+
 function netmap(z){
- let y=10,h='',max=0;const seen=new Set();
- function node(id,d,text,c,kids,from){const x=10+d*40,top=y;max=Math.max(max,x);if(from)h+=`<path d="M${from.x} ${from.y}V${top+15}H${x}" fill="none" stroke="#888" stroke-width="2"/>`;
-  h+=`<g data-id="${id}" style="cursor:pointer"><rect x="${x}" y="${top}" width="360" height="30" rx="4" fill="${c}"/><text x="${x+8}" y="${top+20}" fill="#fff" font-size="13">${esc(text.slice(0,52))}</text></g>`;y+=36;kids?.({x:x+15,y:top+30},d+1)}
- const sock=(s,d,p)=>{seen.add(s.id);node(s.id,d,[s.name,s.pp&&item(s.pp)?.name+':'+(s.port||'?'),s.swp&&'sw '+s.swp,s.device].filter(Boolean).join(' · '),'#4a626d',null,p)};
- const dev=(i,r,d,p)=>{if(seen.has(i.id))return;seen.add(i.id);node(r.id,d,TYPES[i.type][0]+' '+i.name+(i.ip?' · '+i.ip:'')+(i.link?' ⇄ '+peer(i):''),'#355c7d',(at,n)=>{r.items.filter(c=>c.up===i.id).forEach(c=>dev(c,r,n,at));D.sockets.filter(s=>!seen.has(s.id)&&s.rack===r.id&&(s.sw===i.id||!s.sw&&s.pp===i.id)).forEach(s=>sock(s,n,at))},p)};
- const rack=(r,d,p)=>{if(seen.has(r.id))return;seen.add(r.id);node(r.id,d,r.name+' · '+(D.floors.find(f=>f.id===r.floor)?.name||''),color(r.id),(at,n)=>{r.items.filter(i=>!r.items.some(x=>x.id===i.up)).forEach(i=>dev(i,r,n,at));r.items.forEach(i=>dev(i,r,n,at));D.sockets.filter(s=>s.rack===r.id&&!seen.has(s.id)).forEach(s=>sock(s,n,at));D.racks.filter(c=>c.up===r.id).forEach(c=>rack(c,n,at))},p)};
- D.racks.filter(r=>!find(r.up)).forEach(r=>rack(r,0));D.racks.forEach(r=>rack(r,0));D.sockets.filter(s=>!seen.has(s.id)).forEach(s=>sock(s,0));
- const w=max+380;return`<svg width="${w*z}" height="${(y+10)*z}" viewBox="0 0 ${w} ${y+10}">${h}</svg>`}
+ const card=r=>{const mine=D.sockets.filter(s=>s.rack===r.id),used=new Set(),seen=new Set();
+  const dev=i=>{if(seen.has(i.id))return'';seen.add(i.id);const l=mine.filter(s=>!used.has(s.id)&&(s.sw===i.id||!s.sw&&s.pp===i.id));l.forEach(s=>used.add(s.id));
+   return`<div class="node"><div class="nh" data-item="${i.id}"><b>${TYPES[i.type][0]}</b> ${esc(i.name)} ${esc(i.ip)}${i.link?`<div class="trunk">⇄ ${esc(peer(i))}</div>`:''}</div>${showS?table(l):''}${r.items.filter(c=>c.up===i.id).map(dev).join('')}</div>`};
+  const tree=r.items.filter(i=>!r.items.some(x=>x.id===i.up)).map(dev).join('')+r.items.map(dev).join(''),rest=mine.filter(s=>!used.has(s.id)),up=find(r.up);
+  return`<article style="border-top-color:${color(r.id)}"><h3 data-id="${r.id}">${esc(r.name)} <small>${esc(D.floors.find(f=>f.id===r.floor)?.name)}, розеток: ${mine.length}</small></h3>${up?`<p>Аплінк до ${esc(up.name)}</p>`:''}${tree||'<p>Обладнання ще не додано.</p>'}${showS&&rest.length?'<p>Без патч-панелі й комутатора</p>'+table(rest):''}</article>`};
+ const free=D.sockets.filter(s=>!find(s.rack));
+ return`<div class="map" style="zoom:${z}">${D.racks.length?overview()+'<p class="legend">Суцільна лінія означає аплінк, помаранчевий пунктир означає магістраль патч-панелей. <label><input type="checkbox" data-show '+(showS?'checked':'')+'> Показувати розетки</label></p>':'<p>Додайте ШР на плані поверху.</p>'}<div class="cards">${D.racks.map(card).join('')}${free.length?'<article><h3>Без ШР</h3>'+table(free)+'</article>':''}</div></div>`}
 
 function rackview(){return D.racks.map(r=>`<div class="cab" style="border-color:${color(r.id)}"><button data-id="${r.id}"><b>${esc(r.name)}</b></button> ${esc(D.floors.find(f=>f.id===r.floor)?.name)}
  ${r.items.map(i=>`<div class="dev"><button data-item="${i.id}">${TYPES[i.type][0]}: ${esc(i.name)} ✎</button> ${esc(i.ip)}${i.link?` <b>⇄ ${esc(peer(i))}</b>`:''}<div class="ports">${Array.from({length:i.ports},(_,n)=>{const l=D.sockets.filter(s=>i.type==='patch'?s.pp===i.id&&+s.port===n+1:s.sw===i.id&&+s.swp===n+1);return`<button ${l[0]?`data-id="${l[0].id}" class="${l[1]?'bad':'on'}" style="border:2px solid ${color(r.id)}"`:'disabled'} title="${esc(l.map(s=>s.name).join(', '))}">${n+1}<br>${esc(l[0]?.name||'·')}</button>`}).join('')}</div></div>`).join('')}
@@ -128,6 +145,7 @@ function floorbar(){const el=$('#floors');el.innerHTML=D.floors.map(f=>`<button 
  $('#fd').onclick=()=>{const id=F().id;if(D.floors.length<2||[...D.racks,...D.sockets].some(o=>o.floor===id))return alert('Видалити можна лише порожній поверх, і не останній');if(!confirm('Видалити поверх?'))return;D.floors=D.floors.filter(f=>f.id!==id);delete imgs[id];pd.delete(id);cur=D.floors[0].id;change();render()}}
 
 function render(){const v=$('#view'),l=v.scrollLeft,t=v.scrollTop;v.innerHTML=tab==='map'?netmap(zoom):tab==='rack'?rackview():plan(F(),zoom);v.scrollLeft=l;v.scrollTop=t;floorbar();side();
+ v.querySelectorAll('[data-show]').forEach(e=>e.onchange=()=>{showS=e.checked;render()});
  v.querySelectorAll('[data-add]').forEach(e=>e.onchange=()=>{const r=find(e.dataset.add),[n,p]=TYPES[e.value],i={id:uid(),type:e.value,name:n+' '+(r.items.filter(i=>i.type===e.value).length+1),ports:p};r.items.push(i);sel=i.id;change();render()});
  document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',tab==='plan'&&b.dataset.m===mode));$('#bMap').classList.toggle('on',tab==='map');$('#bRack').classList.toggle('on',tab==='rack')}
 
